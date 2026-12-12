@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WMPF WebUI 控制台</title>
+<style>
+  :root{ --bg:#0f1115; --card:#171a21; --card2:#1d212b; --line:#2a2f3c; --tx:#d7dce6; --dim:#8b93a7; --acc:#3ecf8e; --warn:#e5a13e; --err:#e5644e; }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  body{background:var(--bg); color:var(--tx); font:14px/1.6 "Segoe UI", "Microsoft YaHei", sans-serif; min-height:100vh;}
+  header{display:flex; align-items:center; gap:16px; padding:10px 18px; background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:10;}
+  header h1{font-size:16px; font-weight:600;}
+  header h1 span{color:var(--acc);}
+  .lights{display:flex; gap:14px; margin-left:auto; font-size:12px; color:var(--dim);}
+  .light{display:flex; align-items:center; gap:5px;}
+  .dot{width:8px; height:8px; border-radius:50%; background:#555;}
+  .dot.ok{background:var(--acc); box-shadow:0 0 6px var(--acc);}
+  .dot.bad{background:var(--err);}
+  .dot.warn{background:var(--warn);}
+  .wrap{display:grid; grid-template-columns:340px 1fr 1fr; gap:14px; padding:14px 18px; max-width:1500px; margin:0 auto;}
+  @media(max-width:1100px){ .wrap{grid-template-columns:1fr;} }
+  .card{background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:14px;}
+  .card h2{font-size:13px; color:var(--dim); font-weight:600; letter-spacing:.5px; margin-bottom:10px; text-transform:uppercase;}
+  input,select,textarea{background:var(--card2); border:1px solid var(--line); color:var(--tx); border-radius:6px; padding:7px 10px; font-size:13px; width:100%;}
+  input:focus,select:focus{outline:none; border-color:var(--acc);}
+  button{background:var(--card2); color:var(--tx); border:1px solid var(--line); border-radius:6px; padding:7px 14px; font-size:13px; cursor:pointer; transition:.15s;}
+  button:hover{border-color:var(--acc); color:var(--acc);}
+  button.primary{background:var(--acc); color:#08281a; font-weight:600; border-color:var(--acc);}
+  button.primary:hover{filter:brightness(1.1); color:#08281a;}
+  button.danger:hover{border-color:var(--err); color:var(--err);}
+  button:disabled{opacity:.45; cursor:not-allowed;}
+  .row{display:flex; gap:8px; margin-bottom:8px;}
+  .row > *{flex:1;}
+  .hint{font-size:12px; color:var(--dim);}
+  .results{max-height:520px; overflow-y:auto;}
+  .r-item{display:flex; gap:10px; padding:9px; border:1px solid var(--line); border-radius:8px; margin-bottom:8px; background:var(--card2);}
+  .r-item img{width:42px; height:42px; border-radius:8px; flex-shrink:0;}
+  .r-item .info{flex:1; min-width:0;}
+  .r-item .name{font-weight:600; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .r-item .appid{font-size:11px; color:var(--dim); font-family:Consolas,monospace;}
+  .r-item .desc{font-size:12px; color:var(--dim); display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden;}
+  .r-item button{flex-shrink:0; align-self:center; padding:5px 10px; font-size:12px;}
+  .acct{display:flex; align-items:center; gap:12px;}
+  .acct img{width:48px; height:48px; border-radius:10px;}
+  .acct .nick{font-weight:600;}
+  .acct .st{font-size:12px; color:var(--dim);}
+  .session-box{font-family:Consolas,monospace; font-size:12px; color:var(--dim); background:var(--card2); border-radius:6px; padding:8px 10px; margin-bottom:10px; border:1px solid var(--line);}
+  .session-box b{color:var(--acc); font-weight:600;}
+  #shotBox{position:relative; text-align:center; background:#000; border-radius:8px; overflow:hidden; min-height:120px; border:1px solid var(--line);}
+  #shotImg{max-width:100%; cursor:crosshair; display:block; margin:0 auto;}
+  .opts{display:flex; gap:12px; flex-wrap:wrap; margin:8px 0; font-size:13px;}
+  .opts label{display:flex; align-items:center; gap:5px; color:var(--dim); cursor:pointer;}
+  .opts input[type=checkbox]{width:auto; accent-color:var(--acc);}
+  #log{background:#0a0c10; border:1px solid var(--line); border-radius:8px; padding:10px; height:210px; overflow-y:auto; font:12px/1.7 Consolas,monospace;}
+  #log .ok{color:var(--acc);} #log .err{color:var(--err);} #log .warn{color:var(--warn);} #log .info{color:var(--dim);}
+  .tag{display:inline-block; font-size:11px; padding:1px 7px; border-radius:10px; background:var(--card2); color:var(--dim); margin-right:5px;}
+  .qrimg{max-width:220px; border-radius:8px; display:block; margin:8px auto;}
+</style>
+</head>
+<body>
+<header>
+  <h1>WMPF <span>WebUI</span> 控制台</h1>
+  <div class="lights">
+    <div class="light"><span class="dot" id="d-dump"></span>登录服务</div>
+    <div class="light"><span class="dot" id="d-mcp"></span>MCP</div>
+    <div class="light"><span class="dot" id="d-acct"></span>账号</div>
+    <div class="light"><span class="dot warn" id="d-token" title="点击设置 MCP Token"></span>Token</div>
+  </div>
+</header>
+
+<div class="wrap">
+  <!-- 左栏：账号 + 搜索 -->
+  <div>
+    <div class="card">
+      <h2>账号</h2>
+      <div id="acctBox" class="acct"><span class="hint">读取中…</span></div>
+      <div id="qrBox" style="display:none"></div>
+    </div>
+    <div class="card">
+      <h2>搜索小程序</h2>
+      <div class="row">
+        <input id="kw" placeholder="关键词，如：记账" value="记账">
+      </div>
+      <div class="row">
+        <select id="src">
+          <option value="yyb">应用宝（已收录，直启）</option>
+          <option value="wechat">微信（需 wx-search）</option>
+          <option value="offline">本机索引</option>
+        </select>
+        <select id="limit" style="flex:0 0 90px"><option>10</option><option selected>20</option><option>30</option></select>
+      </div>
+      <div class="row"><button class="primary" onclick="doSearch()">搜索</button></div>
+      <div class="opts">
+        <label><input type="checkbox" id="o-hide">后台隐藏窗口</label>
+        <label><input type="checkbox" id="o-android" checked>安卓模式</label>
+      </div>
+      <div id="results" class="results"><div class="hint">输入关键词搜索，点「启动」直接拉起小程序。</div></div>
+    </div>
+  </div>
+
+  <!-- 中栏：会话控制 -->
+  <div>
+    <div class="card">
+      <h2>运行会话</h2>
+      <div id="session" class="session-box">当前无会话。从左侧搜索结果启动一个小程序。</div>
+      <div class="row">
+        <button class="primary" onclick="shot()">截图</button>
+        <button onclick="vis(false)">显示窗口</button>
+        <button onclick="vis(true)">隐藏窗口</button>
+        <button class="danger" onclick="closeAll()">全部关闭</button>
+      </div>
+      <div class="row">
+        <input id="tapText" placeholder="按可见文字点击，如：登录">
+        <button style="flex:0 0 80px" onclick="tapByText()">点击</button>
+      </div>
+      <div class="row">
+        <input id="inputVal" placeholder="要输入的文本">
+        <button style="flex:0 0 80px" onclick="doInput()">输入</button>
+      </div>
+      <div class="row">
+        <button onclick="scroll('down')">滚动↓</button>
+        <button onclick="scroll('up')">滚动↑</button>
+        <button onclick="navBack()">返回</button>
+        <button onclick="refreshStatus()">刷新状态</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>截图 <span class="hint" style="text-transform:none">（在图上任意位置单击 = 触发坐标点击）</span></h2>
+      <div id="shotBox"><div class="hint" style="padding:40px 0">暂无截图。启动会话后点「截图」。</div></div>
+    </div>
+  </div>
+
+  <!-- 右栏：工具与日志 -->
+  <div>
+    <div class="card">
+      <h2>快捷工具</h2>
+      <div class="row">
+        <input id="appidInput" placeholder="直接输入 AppID 启动（未收录将走二跳）">
+        <button class="primary" style="flex:0 0 90px" onclick="launchByAppid()">启动</button>
+      </div>
+      <div class="row">
+        <input id="jumpAppid" placeholder="小程序内跳转目标 AppID（需先有会话）">
+        <button style="flex:0 0 90px" onclick="doJump()">跳转</button>
+      </div>
+      <div class="row">
+        <button onclick="callGetDetail()">会话详情</button>
+        <button onclick="callLoginStatus()">登录状态</button>
+        <button onclick="listTools()">MCP 工具清单</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Token 设置</h2>
+      <div class="row"><input id="tokenInput" type="password" placeholder="MCP Token（默认自动读取工作台配置）"></div>
+      <div class="row"><button onclick="saveToken()">保存并重连</button><button onclick="clearToken()">清除</button></div>
+      <div class="hint">Token 存于浏览器 localStorage；代理仅从工作台 config.json 自动读取。</div>
+    </div>
+    <div class="card">
+      <h2>操作日志</h2>
+      <div id="log"></div>
+      <div class="row" style="margin-top:8px"><button onclick="document.getElementById('log').innerHTML=''">清空日志</button></div>
+    </div>
+  </div>
+</div>
+
+<script>
+let TOKEN='', SID=null, RPCID=1, currentAppid='', currentSession=null;
+
+function log(msg, cls='info'){
+  const el=document.getElementById('log');
+  const t=new Date().toLocaleTimeString();
+  el.innerHTML+=`<div class="${cls}">[${t}] ${msg}</div>`;
+  el.scrollTop=el.scrollHeight;
+}
+function esc(s){return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+/* ---------- MCP 客户端 ---------- */
+async function rpc(method, params, isNotify=false){
+  const body = isNotify ? JSON.stringify({jsonrpc:'2.0', method}) : JSON.stringify({jsonrpc:'2.0', id:RPCID++, method, params});
+  const headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream','Authorization':'Bearer '+TOKEN};
+  if(SID) headers['Mcp-Session-Id']=SID;
+  const r=await fetch('/mcp',{method:'POST',headers,body});
+  const nsid=r.headers.get('mcp-session-id'); if(nsid) SID=nsid;
+  const ct=(r.headers.get('content-type')||'');
+  const text=await r.text();
+  let obj=null;
+  if(ct.includes('event-stream')){
+    for(const line of text.split('\n')){
+      if(line.startsWith('data:')){
+        try{ const j=JSON.parse(line.slice(5).trim()); if(j.result||j.error){obj=j;break;} }catch(e){}
+      }
+    }
+  }else{
+    try{ obj=JSON.parse(text); }catch(e){}
+  }
+  if(!obj && !isNotify) throw new Error('MCP 响应解析失败: '+text.slice(0,300));
+  if(obj && obj.error) throw new Error('MCP error: '+(obj.error.message||JSON.stringify(obj.error)));
+  return obj;
+}
+
+async function mcpInit(){
+  const init=await rpc('initialize',{protocolVersion:'2024-11-05',capabilities:{},clientInfo:{name:'wmpf-webui',version:'1.0.0'}});
+  await rpc('notifications/initialized',undefined,true);
+  const sv=init&&init.result&&init.result.serverInfo;
+  log('MCP 已连接'+(sv?(' — '+sv.name+' '+(sv.version||'')):''),'ok');
+  document.getElementById('d-mcp').className='dot ok';
+  return true;
+}
+
+async function callTool(name,args){
+  const r=await rpc('tools/call',{name,arguments:args});
+  const res=r&&r.result;
+  if(!res) throw new Error('无 result');
+  if(res.isError) throw new Error('工具报错: '+(res.content||[]).map(c=>c.text||'').join(' ').slice(0,500));
+  return res;
+}
+function contentText(res){
+  return (res.content||[]).filter(c=>c.type==='text').map(c=>c.text).join('\n');
+}
+function contentJSON(res){
+  try{ return JSON.parse(contentText(res)); }catch(e){ return null; }
+}
+function contentImage(res){
+  const img=(res.content||[]).find(c=>c.type==='image'&&c.data);
+  if(img) return 'data:'+(img.mimeType||'image/jpeg')+';base64,'+img.data;
+  const j=contentJSON(res);
+  if(j){
+    const b64=(j.qrImage)||(j.image)||(j.base64);
+    if(b64) return b64.startsWith('data:')?b64:'data:image/jpeg;base64,'+b64;
+    const pth=(j.path)||(j.screenshot)||(j.file);
+    if(pth) return '/file?path='+encodeURIComponent(pth);
+  }
+  return null;
+}
+
+/* ---------- 状态 ---------- */
+async function refreshStatus(){
+  // 登录服务
+  try{
+    const h=await (await fetch('/dump/api/health')).json();
+    document.getElementById('d-dump').className='dot '+(h.ok?'ok':'bad');
+  }catch(e){ document.getElementById('d-dump').className='dot bad'; }
+  // 账号
+  try{
+    const s=await (await fetch('/dump/api/ilink/status')).json();
+    const a=s.data&&s.data.account;
+    const box=document.getElementById('acctBox');
+    if(a&&a.nickName){
+      box.innerHTML=`<img src="${esc(a.avatar||'')}" onerror="this.style.visibility='hidden'">
+        <div><div class="nick">${esc(a.nickName)}</div>
+        <div class="st">状态：${a.online?'<span style="color:var(--acc)">在线</span>':'离线'}</div></div>`;
+      document.getElementById('d-acct').className='dot '+(a.online?'ok':'warn');
+      document.getElementById('qrBox').style.display='none';
+    }else{
+      box.innerHTML='<span class="hint">未登录账号</span>';
+      document.getElementById('d-acct').className='dot bad';
+      showQRButton();
+    }
+  }catch(e){ document.getElementById('d-acct').className='dot bad'; }
+  // token 灯
+  document.getElementById('d-token').className='dot '+(TOKEN?'ok':'bad');
+}
+
+/* ---------- 扫码登录 ---------- */
+function showQRButton(){
+  const qb=document.getElementById('qrBox');
+  qb.style.display='block';
+  if(!qb.dataset.init){
+    qb.innerHTML='<button class="primary" onclick="newQR()">生成登录二维码</button>';
+    qb.dataset.init='1';
+  }
+}
+async function newQR(){
+  try{
+    const r=await (await fetch('/dump/api/ilink/login/qr',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json();
+    const d=r.data;
+    document.getElementById('qrBox').innerHTML=`<img class="qrimg" src="${d.qrImage}"><div class="hint" style="text-align:center">有效期 ${d.expiresIn||240} 秒 · 手机微信扫码并确认</div>`;
+    log('二维码已生成 session='+d.sessionId,'ok');
+    pollLogin(d.sessionId);
+  }catch(e){ log('生成二维码失败: '+e.message,'err'); }
+}
+async function pollLogin(sid){
+  for(let i=0;i<80;i++){
+    await new Promise(r=>setTimeout(r,3000));
+    let d;
+    try{
+      const r=await (await fetch('/dump/api/ilink/login/check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sessionId:sid})})).json();
+      d=r.data;
+    }catch(e){ continue; }
+    if(!d) continue;
+    if(d.status!=='waiting'&&!window._lastSt){ window._lastSt=''; }
+    if(d.status!==window._lastSt){
+      window._lastSt=d.status;
+      log('登录状态: '+d.status+(d.nickName?(' — '+d.nickName):''), d.status==='confirmed'?'ok':(d.status==='waiting'?'info':'warn'));
+    }
+    if(d.status==='confirmed'){ refreshStatus(); return; }
+    if(d.status==='expired'||d.status==='cancelled'||d.status==='error'){ refreshStatus(); return; }
+  }
+}
+
+/* ---------- 搜索/启动 ---------- */
+async function doSearch(){
+  const kw=document.getElementById('kw').value.trim();
+  if(!kw) return;
+  document.getElementById('results').innerHTML='<div class="hint">搜索中…</div>';
+  try{
+    const res=await callTool('search_mini_programs',{keyword:kw, source:document.getElementById('src').value, limit:parseInt(document.getElementById('limit').value)});
+    const j=contentJSON(res); const raw=contentText(res);
+    let items=[];
+    if(Array.isArray(j)) items=j;
+    else if(j&&(Array.isArray(j.results)||Array.isArray(j.items)||Array.isArray(j.data))) items=j.results||j.items||j.data;
+    else if(j&&j.appid) items=[j];
+    const box=document.getElementById('results');
+    if(!items.length){
+      box.innerHTML='<div class="hint">无结果。原始返回：<div style="white-space:pre-wrap;font-size:11px;margin-top:6px">'+esc(raw.slice(0,600))+'</div></div>';
+      log('搜索完成，返回非列表结构（见左侧原始内容）','warn');
+      return;
+    }
+    log('搜索「'+kw+'」命中 '+items.length+' 条','ok');
+    box.innerHTML=items.map(it=>{
+      const appid=it.appid||it.appId||''; const name=it.name||it.title||appid; const desc=it.desc||it.description||'';
+      const icon=it.icon?('<img src="'+esc(it.icon)+'" onerror="this.style.visibility=\'hidden\'">'):'<img style="visibility:hidden">';
+      return `<div class="r-item">${icon}<div class="info"><div class="name">${esc(name)}</div>
+        <div class="appid">${esc(appid)}</div><div class="desc">${esc(desc)}</div></div>
+        <button class="primary" onclick="launch('${esc(appid)}')">启动</button></div>`;
+    }).join('');
+  }catch(e){
+    document.getElementById('results').innerHTML='<div class="hint" style="color:var(--err)">搜索失败：'+esc(e.message)+'</div>';
+    log('搜索失败: '+e.message,'err');
+  }
+}
+
+function launchOpts(){
+  return {
+    hide_window: document.getElementById('o-hide').checked,
+    android_mode: document.getElementById('o-android').checked
+  };
+}
+async function launch(appid){
+  await doLaunch(appid);
+}
+async function launchByAppid(){
+  const id=document.getElementById('appidInput').value.trim();
+  if(id) await doLaunch(id);
+}
+async function doLaunch(appid){
+  if(!appid){ log('AppID 为空','err'); return; }
+  log('启动 '+appid+'（wait_ready）…');
+  try{
+    const args={appid, wait_ready:true, ...launchOpts()};
+    const res=await callTool('launch',args);
+    currentAppid=appid;
+    const j=contentJSON(res)||{};
+    currentSession=j.session_id||j.sessionId||null;
+    const sid=currentSession||'(未返回 session_id)';
+    document.getElementById('session').innerHTML=`当前会话：<b>${esc(appid)}</b><br>session_id: ${esc(sid)}<br>状态: ${esc(j.status||j.state||'started')}`;
+    log('启动完成 '+(j.status||'')+' session='+(currentSession||'-'),'ok');
+    shot();
+  }catch(e){ log('启动失败: '+e.message,'err'); }
+}
+
+/* ---------- 会话操作 ---------- */
+async function shot(){
+  try{
+    const res=await callTool('applet.screenshot',{return_base64:true, max_width:820, quality:72});
+    const src=contentImage(res);
+    if(src){
+      document.getElementById('shotBox').innerHTML=`<img id="shotImg" src="${src}" onclick="shotClick(event)">`;
+      log('截图完成','ok');
+    }else{
+      const raw=contentText(res).slice(0,400);
+      document.getElementById('shotBox').innerHTML='<div class="hint" style="padding:40px 0">截图返回无图像：<div style="font-size:11px">'+esc(raw)+'</div></div>';
+      log('截图未返回图像: '+raw,'warn');
+    }
+  }catch(e){ log('截图失败: '+e.message,'err'); }
+}
+function shotClick(ev){
+  const img=document.getElementById('shotImg'); if(!img) return;
+  const rect=img.getBoundingClientRect();
+  const x=+( (ev.clientX-rect.left)/rect.width ).toFixed(4);
+  const y=+( (ev.clientY-rect.top)/rect.height ).toFixed(4);
+  tapXY(x,y);
+}
+async function tapXY(x,y){
+  try{
+    const res=await callTool('applet.act',{action:'tap_xy', x, y, coord_space:'viewport_ratio'});
+    log(`坐标点击 (${x}, ${y}) 完成`,'ok');
+    setTimeout(shot, 1200);
+  }catch(e){ log('点击失败: '+e.message,'err'); }
+}
+async function tapByText(){
+  const t=document.getElementById('tapText').value.trim(); if(!t) return;
+  try{
+    await callTool('applet.act',{action:'tap', text:t});
+    log('点击「'+t+'」完成','ok');
+    setTimeout(shot, 1200);
+  }catch(e){ log('点击失败: '+e.message,'err'); }
+}
+async function doInput(){
+  const v=document.getElementById('inputVal').value; if(!v) return;
+  try{
+    await callTool('applet.act',{action:'input', text:'__FOCUS_LAST__', value:v, clear:true});
+    log('输入完成','ok');
+  }catch(e){ log('输入失败: '+e.message,'err'); }
+}
+async function scroll(dir){
+  try{
+    await callTool('applet.act',{action:'scroll', direction:dir, distance:420});
+    log('滚动 '+dir,'ok');
+    setTimeout(shot, 900);
+  }catch(e){ log('滚动失败: '+e.message,'err'); }
+}
+async function navBack(){
+  try{ await callTool('applet.act',{action:'back', delta:1}); log('返回','ok'); setTimeout(shot,900); }
+  catch(e){ log('返回失败: '+e.message,'err'); }
+}
+async function vis(hide){
+  try{ await callTool('set_window_visibility',{hide}); log(hide?'窗口已隐藏':'窗口已显示','ok'); }
+  catch(e){ log('显隐切换失败: '+e.message,'err'); }
+}
+async function closeAll(){
+  try{ await callTool('close_runtime',{all:true}); log('已关闭全部会话','ok');
+    document.getElementById('session').textContent='当前无会话。';
+    currentAppid=''; currentSession=null;
+  }catch(e){ log('关闭失败: '+e.message,'err'); }
+}
+async function doJump(){
+  const id=document.getElementById('jumpAppid').value.trim(); if(!id) return;
+  try{ const res=await callTool('jump_mini_program',{target_appid:id});
+    log('跳转完成 → '+id,'ok'); currentAppid=id; shot();
+  }catch(e){ log('跳转失败: '+e.message,'err'); }
+}
+async function callGetDetail(){
+  try{ const res=await callTool('get_app_detail',{appid:currentAppid||undefined});
+    log('<pre style="margin:0">'+esc(contentText(res).slice(0,1200))+'</pre>','info');
+  }catch(e){ log('详情失败: '+e.message,'err'); }
+}
+async function callLoginStatus(){
+  try{ const res=await callTool('login_status',{});
+    log('<pre style="margin:0">'+esc(contentText(res).slice(0,800))+'</pre>','info');
+  }catch(e){ log('查询失败: '+e.message,'err'); }
+}
+async function listTools(){
+  try{ const r=await rpc('tools/list',{});
+    const names=(r.result.tools||[]).map(t=>t.name);
+    log('MCP 工具 '+names.length+' 个：'+names.join(', '),'info');
+  }catch(e){ log('清单失败: '+e.message,'err'); }
+}
+
+/* ---------- Token ---------- */
+async function initToken(){
+  TOKEN=localStorage.getItem('mcp_token')||'';
+  if(!TOKEN){
+    try{ const r=await (await fetch('/token')).json(); if(r.token){ TOKEN=r.token; localStorage.setItem('mcp_token',TOKEN); } }catch(e){}
+  }
+  document.getElementById('tokenInput').value=TOKEN;
+}
+function saveToken(){
+  TOKEN=document.getElementById('tokenInput').value.trim();
+  localStorage.setItem('mcp_token',TOKEN); SID=null;
+  mcpInit().then(()=>refreshStatus()).catch(e=>log('MCP 连接失败: '+e.message,'err'));
+}
+function clearToken(){ localStorage.removeItem('mcp_token'); TOKEN=''; SID=null; document.getElementById('tokenInput').value=''; log('Token 已清除','warn'); }
+
+/* ---------- 启动 ---------- */
+(async function(){
+  await initToken();
+  if(!TOKEN){ log('未取得 MCP Token：请确认工作台已运行，或在右栏手动填写','warn'); }
+  else{
+    try{ await mcpInit(); }
+    catch(e){ log('MCP 初始化失败: '+e.message,'err'); document.getElementById('d-mcp').className='dot bad'; }
+  }
+  refreshStatus();
+  setInterval(refreshStatus, 15000);
+  document.getElementById('d-token').onclick=()=>{ document.getElementById('tokenInput').scrollIntoView({behavior:'smooth'}); };
+})();
+</script>
+</body>
+</html>
